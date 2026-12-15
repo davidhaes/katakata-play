@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Katakata</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Georgia, serif;
+         background: #eef3ea; color: #1f3b30; text-align: center; padding: 24px; box-sizing: border-box; }
+  h1 { letter-spacing: .3em; margin: 0 0 12px; }
+  p { font-family: system-ui, sans-serif; margin: 0 0 16px; }
+  button { font: 600 16px system-ui, sans-serif; padding: 10px 22px; border: 0; border-radius: 10px;
+           background: #2f7d6b; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>KATAKATA</h1>
+  <p id="msg">Opening the game…</p>
+  <button id="retry" hidden>Try again</button>
+</main>
+<script>
+  // Fixed address for Katakata. url.json holds where the game server lives right now;
+  // this page (also served as 404.html) forwards there, keeping the path, query and hash.
+  var msg = document.getElementById('msg');
+  var retry = document.getElementById('retry');
+  var seg = location.pathname.split('/')[1] || '';
+  var prefix = /\.github\.io$/.test(location.hostname) && seg ? '/' + seg : '';
+  var rest = location.pathname.slice(prefix.length) || '/';
+  if (rest === '/index.html' || rest === '/404.html') rest = '/';
+  var timer = null;
+
+  function withTimeout(url, ms) {
+    var ctl = new AbortController();
+    var t = setTimeout(function () { ctl.abort(); }, ms);
+    return fetch(url, { cache: 'no-store', signal: ctl.signal }).finally(function () { clearTimeout(t); });
+  }
+
+  function offline(text) {
+    msg.textContent = text;
+    retry.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(go, 20000);
+  }
+
+  function go() {
+    msg.textContent = 'Opening the game…';
+    retry.hidden = true;
+    withTimeout(prefix + '/url.json?t=' + Date.now(), 10000)
+      .then(function (r) { return r.json(); })
+      .then(function (cfg) {
+        var base = String(cfg.url || '').replace(/\/+$/, '');
+        if (!/^https:\/\//.test(base)) throw new Error('bad url');
+        return withTimeout(base + '/api/health', 10000).then(function (r) {
+          if (!r.ok) throw new Error('down');
+          location.replace(base + rest + location.search + location.hash);
+        });
+      })
+      .catch(function () {
+        offline('The game server is offline right now. Your games are saved; please try again in a little while.');
+      });
+  }
+
+  retry.onclick = go;
+  go();
+</script>
+</body>
+</html>
